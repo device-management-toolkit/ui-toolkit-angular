@@ -1,3 +1,5 @@
+## [12.1.1](https://github.com/device-management-toolkit/ui-toolkit-angular/compare/v12.1.0...v12.1.1) (2026-11-29)
+
 # [12.1.0](https://github.com/device-management-toolkit/ui-toolkit-angular/compare/v12.0.1...v12.1.0) (2026-11-20)
 
 ### Features
