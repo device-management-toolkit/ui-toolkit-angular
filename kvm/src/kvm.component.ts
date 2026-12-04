@@ -21,6 +21,7 @@ import {
   DataProcessor,
   IDataProcessor,
   KeyBoardHelper,
+  LegacyKvmWorker,
   MouseHelper,
   Protocol
 } from '@device-management-toolkit/ui-toolkit/core'
@@ -69,6 +70,7 @@ export class KVMComponent implements OnDestroy {
   mouseHelper: MouseHelper | null = null
   keyboardHelper: KeyBoardHelper | null = null
   selected = signal(1)
+  private worker: LegacyKvmWorker | null | undefined
   private moveCanvas: HTMLCanvasElement | null = null
   private readonly forwardMouseMove = (event: MouseEvent): void => {
     this.onMousemove(event)
@@ -143,7 +145,11 @@ export class KVMComponent implements OnDestroy {
 
   instantiate(): void {
     const canvas = this.canvas()
-    this.context = canvas?.nativeElement.getContext('2d') || null
+    const element = canvas?.nativeElement as HTMLCanvasElement | undefined
+    if (element == null) return
+    if (this.worker === undefined) this.worker = LegacyKvmWorker.create(element)
+    this.context = this.worker == null ? element.getContext('2d') : null
+    if (this.worker == null && this.context == null) return
     const config: RedirectorConfig = {
       mode: 'kvm',
       protocol: Protocol.KVM,
@@ -158,18 +164,49 @@ export class KVMComponent implements OnDestroy {
       server: this.mpsServer()
     }
     this.redirector = new AMTKvmDataRedirector(config)
-    this.module = new AMTDesktop(this.context)
-    this.dataProcessor = new DataProcessor(this.redirector, this.module)
+    // Legacy input helpers still read dimensions and protocol readiness on the UI thread.
+    this.module = new AMTDesktop(this.context ?? { canvas: element })
     this.mouseHelper = new MouseHelper(this.module, this.redirector, 33)
     this.keyboardHelper = new KeyBoardHelper(this.module, this.redirector)
     this.redirector.onProcessData = this.module.processData.bind(this.module)
-    this.redirector.onStart = this.module.start.bind(this.module)
-    this.redirector.onNewState = this.module.onStateChange.bind(this.module)
+    if (this.worker == null) {
+      this.redirector.onStart = this.module.start.bind(this.module)
+      this.redirector.onNewState = this.module.onStateChange.bind(this.module)
+      const processor = new DataProcessor(this.redirector, this.module)
+      this.dataProcessor = processor
+      this.module.onProcessData = processor.processData.bind(processor)
+    } else {
+      const worker = this.worker
+      const redirector = this.redirector
+      const desktop = this.module
+      desktop.onProcessData = (data) => worker.push(data)
+      redirector.onStart = () => {
+        desktop.start()
+        worker.start(desktop.bpp, {
+          send: (data) => redirector.send(data),
+          ready: (width, height) => {
+            desktop.state = 4
+            desktop.rotation = 0
+            desktop.ScreenWidth = desktop.width = desktop.rwidth = width
+            desktop.ScreenHeight = desktop.height = desktop.rheight = height
+            this.width.set(width)
+            this.height.set(height)
+          },
+          error: (message) => {
+            console.error(message)
+            redirector.stop()
+            this.onRedirectorError()
+          }
+        })
+      }
+      redirector.onNewState = (state) => {
+        if (state === 0) worker.stop()
+      }
+    }
     this.redirector.onSendKvmData = this.module.onSendKvmData.bind(this.module)
     this.redirector.onStateChanged = this.onConnectionStateChange.bind(this)
     this.redirector.onError = this.onRedirectorError.bind(this)
     this.module.onSend = this.redirector.send.bind(this.redirector)
-    this.module.onProcessData = this.dataProcessor.processData.bind(this.dataProcessor)
     this.module.bpp = this.selected()
 
     this.moveCanvas = canvas?.nativeElement ?? null
@@ -205,6 +242,7 @@ export class KVMComponent implements OnDestroy {
   }
 
   reset(): void {
+    this.worker?.stop()
     this.moveCanvas?.removeEventListener('mousemove', this.forwardMouseMove)
     this.moveCanvas = null
     this.mouseHelper?.UnGrabMouseInput()
@@ -214,6 +252,7 @@ export class KVMComponent implements OnDestroy {
     this.dataProcessor = null
     this.height.set(400)
     this.width.set(400)
+    if (this.context != null) this.context.canvas.width = this.context.canvas.height = 400
   }
 
   stopKvm(): void {
@@ -419,5 +458,6 @@ export class KVMComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopKvm()
+    this.worker?.dispose()
   }
 }

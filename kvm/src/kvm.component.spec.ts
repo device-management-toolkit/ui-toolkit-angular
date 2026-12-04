@@ -12,6 +12,7 @@ import {
   AMTRedirector,
   DataProcessor,
   KeyBoardHelper,
+  LegacyKvmWorker,
   MouseHelper
 } from '@device-management-toolkit/ui-toolkit/core'
 
@@ -20,6 +21,7 @@ describe('KvmComponent', () => {
   let fixture: ComponentFixture<KVMComponent>
 
   beforeEach(async () => {
+    vi.spyOn(LegacyKvmWorker, 'create').mockReturnValue(null)
     await TestBed.configureTestingModule({
       imports: [KVMComponent]
     }).compileComponents()
