@@ -24,7 +24,6 @@ import {
   MouseHelper,
   Protocol
 } from '@device-management-toolkit/ui-toolkit/core'
-import { timer } from 'rxjs'
 
 interface EncodingOption {
   value: number
@@ -75,6 +74,8 @@ export class KVMComponent implements OnDestroy {
     this.onMousemove(event)
   }
   private isEncodingChange = false
+  private readonly RECONNECT_DELAY_MS = 800
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
   readonly encodings: EncodingOption[] = [
     { value: 1, viewValue: 'RLE 8' },
@@ -89,10 +90,10 @@ export class KVMComponent implements OnDestroy {
     // React to deviceConnection changes
     effect(() => {
       const connected = this.deviceConnection()
-      if (connected && this.redirector == null && !this.isEncodingChange) {
+      if (connected && this.redirector == null && this.reconnectTimer == null && !this.isEncodingChange) {
         console.log('KVMComponent: Device connected, initializing KVM...')
         this.init()
-      } else if (!connected && this.redirector != null) {
+      } else if (!connected && (this.redirector != null || this.reconnectTimer != null)) {
         console.log('KVMComponent: Device disconnected, stopping KVM...')
         this.stopKvm()
       }
@@ -185,9 +186,7 @@ export class KVMComponent implements OnDestroy {
 
   init(): void {
     this.instantiate()
-    setTimeout(() => {
-      this.autoConnect()
-    }, 4000)
+    this.autoConnect()
   }
 
   autoConnect(): void {
@@ -199,11 +198,10 @@ export class KVMComponent implements OnDestroy {
 
   private onEncodingChange(): void {
     this.stopKvm()
-    timer(1000).subscribe(() => {
-      // Need to reinitialize since stopKvm() reset the redirector to null
-      this.init()
-      // Note: Parent component handles clearing isEncodingChange flag after full process
-    })
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      if (this.deviceConnection()) this.init()
+    }, this.RECONNECT_DELAY_MS)
   }
 
   reset(): void {
@@ -219,6 +217,9 @@ export class KVMComponent implements OnDestroy {
   }
 
   stopKvm(): void {
+    if (this.reconnectTimer != null) clearTimeout(this.reconnectTimer)
+    this.reconnectTimer = null
+    this.isEncodingChange = false
     this.redirector?.stop()
     this.keyboardHelper?.UnGrabKeyInput()
     this.reset()
