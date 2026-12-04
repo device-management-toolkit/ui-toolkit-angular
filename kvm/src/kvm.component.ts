@@ -264,6 +264,10 @@ export class KVMComponent implements OnDestroy {
     this.reset()
   }
 
+  onWheel(event: WheelEvent): void {
+    this.mouseHelper?.wheel(event)
+  }
+
   onMouseup(event: MouseEvent): void {
     this.mouseHelper?.mouseup(event)
   }
