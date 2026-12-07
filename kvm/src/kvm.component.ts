@@ -21,10 +21,24 @@ import {
   DataProcessor,
   IDataProcessor,
   KeyBoardHelper,
-  LegacyKvmWorker,
   MouseHelper,
   Protocol
 } from '@device-management-toolkit/ui-toolkit/core'
+import * as toolkit from '@device-management-toolkit/ui-toolkit/core'
+
+interface WorkerSession {
+  start: (
+    bpp: number,
+    events: {
+      send: (data: string) => void
+      ready: (width: number, height: number) => void
+      error: (message: string) => void
+    }
+  ) => void
+  push: (data: string) => void
+  stop: () => void
+  dispose: () => void
+}
 
 interface EncodingOption {
   value: number
@@ -70,7 +84,7 @@ export class KVMComponent implements OnDestroy {
   mouseHelper: MouseHelper | null = null
   keyboardHelper: KeyBoardHelper | null = null
   selected = signal(1)
-  private worker: LegacyKvmWorker | null | undefined
+  private worker: WorkerSession | null | undefined
   private moveCanvas: HTMLCanvasElement | null = null
   private readonly forwardMouseMove = (event: MouseEvent): void => {
     this.onMousemove(event)
@@ -147,7 +161,12 @@ export class KVMComponent implements OnDestroy {
     const canvas = this.canvas()
     const element = canvas?.nativeElement as HTMLCanvasElement | undefined
     if (element == null) return
-    if (this.worker === undefined) this.worker = LegacyKvmWorker.create(element)
+    if (this.worker === undefined) {
+      const adapter = Reflect.get(toolkit, 'LegacyKvmWorker') as
+        | { create: (canvas: HTMLCanvasElement) => WorkerSession | null }
+        | undefined
+      this.worker = adapter?.create(element) ?? null
+    }
     this.context = this.worker == null ? element.getContext('2d') : null
     if (this.worker == null && this.context == null) return
     const config: RedirectorConfig = {
