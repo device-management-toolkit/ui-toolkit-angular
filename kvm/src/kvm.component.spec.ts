@@ -12,7 +12,6 @@ import {
   AMTRedirector,
   DataProcessor,
   KeyBoardHelper,
-  LegacyKvmWorker,
   MouseHelper
 } from '@device-management-toolkit/ui-toolkit/core'
 
@@ -21,7 +20,7 @@ describe('KvmComponent', () => {
   let fixture: ComponentFixture<KVMComponent>
 
   beforeEach(async () => {
-    vi.spyOn(LegacyKvmWorker, 'create').mockReturnValue(null)
+    vi.stubGlobal('OffscreenCanvas', undefined)
     await TestBed.configureTestingModule({
       imports: [KVMComponent]
     }).compileComponents()
@@ -32,6 +31,7 @@ describe('KvmComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
