@@ -81,7 +81,7 @@ export class KVMComponent implements OnDestroy {
   module: AMTDesktop | null = null
   redirector: AMTKvmDataRedirector | null = null
   dataProcessor: IDataProcessor | null = null
-  mouseHelper: MouseHelper | null = null
+  mouseHelper: (MouseHelper & { wheel?: (event: WheelEvent) => boolean }) | null = null
   keyboardHelper: KeyBoardHelper | null = null
   selected = signal(1)
   private worker: WorkerSession | null | undefined
@@ -281,6 +281,10 @@ export class KVMComponent implements OnDestroy {
     this.redirector?.stop()
     this.keyboardHelper?.UnGrabKeyInput()
     this.reset()
+  }
+
+  onWheel(event: WheelEvent): void {
+    this.mouseHelper?.wheel?.(event)
   }
 
   onMouseup(event: MouseEvent): void {
