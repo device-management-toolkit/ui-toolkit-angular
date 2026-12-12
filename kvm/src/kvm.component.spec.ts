@@ -20,6 +20,7 @@ describe('KvmComponent', () => {
   let fixture: ComponentFixture<KVMComponent>
 
   beforeEach(async () => {
+    vi.stubGlobal('OffscreenCanvas', undefined)
     await TestBed.configureTestingModule({
       imports: [KVMComponent]
     }).compileComponents()
@@ -30,6 +31,7 @@ describe('KvmComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
