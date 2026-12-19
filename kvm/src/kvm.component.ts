@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  **********************************************************************/
 import {
-  AfterViewInit,
   Component,
   ElementRef,
   OnDestroy,
@@ -13,10 +12,8 @@ import {
   inject,
   Renderer2,
   effect,
-  signal,
-  DestroyRef
+  signal
 } from '@angular/core'
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import {
   AMTDesktop,
   AMTKvmDataRedirector,
@@ -27,8 +24,7 @@ import {
   MouseHelper,
   Protocol
 } from '@device-management-toolkit/ui-toolkit/core'
-import { fromEvent, timer, Subscription } from 'rxjs'
-import { throttleTime } from 'rxjs/operators'
+import { timer } from 'rxjs'
 
 interface EncodingOption {
   value: number
@@ -46,7 +42,6 @@ interface KeyObject {
 })
 export class KVMComponent implements OnDestroy {
   private readonly renderer = inject(Renderer2)
-  private readonly destroyRef = inject(DestroyRef)
   private KEY_SEQUENCE_DELAY_MS = 10
   readonly canvas = viewChild<ElementRef>('canvas')
   readonly device = viewChild.required<string>('device')
@@ -75,7 +70,10 @@ export class KVMComponent implements OnDestroy {
   mouseHelper: MouseHelper | null = null
   keyboardHelper: KeyBoardHelper | null = null
   selected = signal(1)
-  private mouseMove$?: Subscription
+  private moveCanvas: HTMLCanvasElement | null = null
+  private readonly forwardMouseMove = (event: MouseEvent): void => {
+    this.onMousemove(event)
+  }
   private isEncodingChange = false
 
   readonly encodings: EncodingOption[] = [
@@ -161,7 +159,7 @@ export class KVMComponent implements OnDestroy {
     this.redirector = new AMTKvmDataRedirector(config)
     this.module = new AMTDesktop(this.context)
     this.dataProcessor = new DataProcessor(this.redirector, this.module)
-    this.mouseHelper = new MouseHelper(this.module, this.redirector, 200)
+    this.mouseHelper = new MouseHelper(this.module, this.redirector, 33)
     this.keyboardHelper = new KeyBoardHelper(this.module, this.redirector)
     this.redirector.onProcessData = this.module.processData.bind(this.module)
     this.redirector.onStart = this.module.start.bind(this.module)
@@ -173,11 +171,8 @@ export class KVMComponent implements OnDestroy {
     this.module.onProcessData = this.dataProcessor.processData.bind(this.dataProcessor)
     this.module.bpp = this.selected()
 
-    this.mouseMove$ = fromEvent<MouseEvent>(canvas?.nativeElement, 'mousemove')
-      .pipe(throttleTime(200), takeUntilDestroyed(this.destroyRef))
-      .subscribe((event: MouseEvent) => {
-        this.mouseHelper?.mousemove(event)
-      })
+    this.moveCanvas = canvas?.nativeElement ?? null
+    this.moveCanvas?.addEventListener('mousemove', this.forwardMouseMove)
   }
 
   private onConnectionStateChange = (redirector: any, state: number): void => {
@@ -212,6 +207,10 @@ export class KVMComponent implements OnDestroy {
   }
 
   reset(): void {
+    this.moveCanvas?.removeEventListener('mousemove', this.forwardMouseMove)
+    this.moveCanvas = null
+    this.mouseHelper?.UnGrabMouseInput()
+    this.mouseHelper = null
     this.redirector = null
     this.module = null
     this.dataProcessor = null
@@ -418,7 +417,6 @@ export class KVMComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.mouseMove$?.unsubscribe()
     this.stopKvm()
   }
 }
