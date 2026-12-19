@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KVMComponent } from './kvm.component'
 import {
   AMTDesktop,
+  AMTKvmDataRedirector,
   AMTRedirector,
   DataProcessor,
   KeyBoardHelper,
@@ -23,6 +24,8 @@ describe('KvmComponent', () => {
       imports: [KVMComponent]
     }).compileComponents()
     vi.useFakeTimers()
+    vi.spyOn(AMTKvmDataRedirector.prototype, 'start').mockImplementation(() => {})
+    vi.spyOn(KeyBoardHelper.prototype, 'GrabKeyInput').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -56,12 +59,11 @@ describe('KvmComponent', () => {
     fixture.componentRef.setInput('authToken', 'authToken')
     fixture.detectChanges()
 
-    fixture.componentRef.setInput('deviceConnection', true) // Enable connection to trigger init
+    const startSpy = vi.mocked(AMTKvmDataRedirector.prototype.start)
+    const grabKeyInputSpy = vi.mocked(KeyBoardHelper.prototype.GrabKeyInput)
+    fixture.componentRef.setInput('deviceConnection', true)
     fixture.detectChanges()
-    // Stub the socket handshake before the delayed autoConnect fires
-    const startSpy = vi.spyOn(component.redirector as any, 'start').mockImplementation(() => {})
-    const grabKeyInputSpy = vi.spyOn(component.keyboardHelper!, 'GrabKeyInput').mockImplementation(() => {})
-    await vi.advanceTimersByTimeAsync(4500)
+    await vi.advanceTimersByTimeAsync(0)
     fixture.detectChanges()
     return { startSpy, grabKeyInputSpy }
   }
@@ -108,7 +110,7 @@ describe('KvmComponent', () => {
     expect(resetSpy).toHaveBeenCalled()
   })
 
-  it('should disconnect and reconnect on encoding change (including delayed autoConnect)', async () => {
+  it('should reconnect 800 ms after the encoding changes', async () => {
     setup()
     const stopKvmSpy = vi.spyOn(component, 'stopKvm').mockImplementation(() => {})
     const autoConnectSpy = vi.spyOn(component, 'autoConnect').mockImplementation(() => {})
@@ -121,12 +123,24 @@ describe('KvmComponent', () => {
     // Then change the encoding
     fixture.componentRef.setInput('selectedEncoding', 2) // Change from default 1 to 2
     fixture.detectChanges()
-    // Wait for onEncodingChange timer (1s) + init's autoConnect delay (4s)
-    await vi.advanceTimersByTimeAsync(5100)
+    await vi.advanceTimersByTimeAsync(799)
+    expect(autoConnectSpy).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
 
     expect(component.selected()).toEqual(2)
     expect(stopKvmSpy).toHaveBeenCalled()
     expect(autoConnectSpy).toHaveBeenCalled()
+  })
+
+  it('cancels a pending encoding change when the connection is disabled', async () => {
+    setup()
+    const init = vi.spyOn(component, 'init')
+    fixture.componentRef.setInput('selectedEncoding', 2)
+    fixture.detectChanges()
+    fixture.componentRef.setInput('deviceConnection', false)
+    fixture.detectChanges()
+    await vi.advanceTimersByTimeAsync(800)
+    expect(init).not.toHaveBeenCalled()
   })
 
   it('should reset and re-instantiate the core objects on error', () => {
